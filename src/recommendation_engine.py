@@ -8,7 +8,7 @@ Combines:
 
 Returns explainable career recommendations.
 """
-
+from src.validators import validate_recommendation_inputs
 import pandas as pd
 
 from sklearn.feature_extraction.text import TfidfVectorizer
