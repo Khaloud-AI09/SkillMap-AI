@@ -54,33 +54,41 @@ class TestSkillMatcher(unittest.TestCase):
         result = normalize_text("Machine-Learning")
         self.assertEqual(result, "machine learning")
 
+
     def test_recognizes_canonical_skills(self):
-        recognized, unrecognized = normalize_student_skills(
+        result = normalize_student_skills(
             ["Python", "SQL"],
             self.skill_lookup,
         )
 
-        self.assertIn("Python", recognized)
-        self.assertIn("SQL", recognized)
-        self.assertEqual(unrecognized, [])
+        self.assertIn("Python", result["recognized"])
+        self.assertIn("SQL", result["recognized"])
+        self.assertEqual(result["unrecognized"], [])
 
     def test_recognizes_skill_aliases(self):
-        recognized, unrecognized = normalize_student_skills(
+        result = normalize_student_skills(
             ["ML"],
             self.skill_lookup,
         )
 
-        self.assertIn("Machine Learning", recognized)
-        self.assertEqual(unrecognized, [])
+        self.assertIn(
+            "Machine Learning",
+            result["recognized"],
+        )
+        self.assertEqual(result["unrecognized"], [])
 
     def test_reports_unrecognized_skills(self):
-        recognized, unrecognized = normalize_student_skills(
+        result = normalize_student_skills(
             ["Python", "Quantum Gardening"],
             self.skill_lookup,
         )
 
-        self.assertIn("Python", recognized)
-        self.assertIn("Quantum Gardening", unrecognized)
+        self.assertIn("Python", result["recognized"])
+        self.assertIn(
+            "Quantum Gardening",
+            result["unrecognized"],
+        )
+
 
     def test_compares_student_skills_with_career_requirements(self):
         result = compare_skills(
