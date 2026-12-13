@@ -66,16 +66,25 @@ class TestSkillMatcher(unittest.TestCase):
         self.assertEqual(result["unrecognized"], [])
 
     def test_recognizes_skill_aliases(self):
+       
+    def test_recognizes_new_career_skill_aliases(self):
         result = normalize_student_skills(
-            ["ML"],
+            ["evaluation", "visualization"],
             self.skill_lookup,
         )
 
         self.assertIn(
-            "Machine Learning",
+            "AI Output Evaluation",
             result["recognized"],
         )
+
+        self.assertIn(
+            "Data Visualization",
+            result["recognized"],
+        )
+
         self.assertEqual(result["unrecognized"], [])
+
 
     def test_reports_unrecognized_skills(self):
         result = normalize_student_skills(
