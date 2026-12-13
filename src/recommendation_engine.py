@@ -228,6 +228,13 @@ def recommend_careers(
     Output:
         Ranked list of career recommendation dictionaries.
     """
+    validate_recommendation_inputs(
+        student_profile=student_profile,
+        careers=careers,
+        skill_lookup=skill_lookup,
+        top_n=top_n,
+        proficiency_levels=proficiency_levels,
+    )
 
     if careers.empty:
         return []
