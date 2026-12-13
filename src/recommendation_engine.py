@@ -5,41 +5,95 @@ Combines:
 - Interest similarity using TF-IDF.
 - Proficiency-aware skill coverage.
 - Explicit career preference alignment.
+- Dynamic scoring weights based on profile information.
 
-Returns explainable career recommendations.
+Scores represent profile alignment, not hiring probability.
 """
-from src.validators import validate_recommendation_inputs
+
 import pandas as pd
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-from src.skill_matcher import (
-    compare_skills,
-    normalize_text,
-)
+from src.skill_matcher import compare_skills, normalize_text
+from src.validators import validate_recommendation_inputs
+
+
+# Original product-design weights.
+BASE_WEIGHTS = {
+    "interest": 0.40,
+    "skill": 0.40,
+    "preference": 0.20,
+}
 
 
 # --------------------------------------------------
-# INITIAL RECOMMENDATION WEIGHTS
+# DYNAMIC SCORING AND PROFILE COMPLETENESS
 # --------------------------------------------------
 
-INTEREST_WEIGHT = 0.40
-SKILL_WEIGHT = 0.40
-PREFERENCE_WEIGHT = 0.20
+def calculate_profile_scoring(
+    interests: list[str],
+    current_skills: list[str],
+    career_goal: str | None,
+) -> dict:
+    """
+    Calculate available scoring dimensions, normalized
+    weights, and profile completeness.
+
+    Completeness is based on the original product weights:
+    interests = 40%, skills = 40%, career preference = 20%.
+
+    Missing dimensions are excluded from scoring.
+    Their weight is redistributed proportionally among
+    the dimensions the student has supplied.
+    """
+
+    available = {
+        "interest": bool(interests),
+        "skill": bool(current_skills),
+        "preference": bool(career_goal),
+    }
+
+    available_weight = sum(
+        BASE_WEIGHTS[name]
+        for name, is_available in available.items()
+        if is_available
+    )
+
+    if available_weight == 0:
+        raise ValueError(
+            "At least one scoring dimension must be available."
+        )
+
+    normalized_weights = {
+        name: (
+            BASE_WEIGHTS[name] / available_weight
+            if available[name]
+            else 0.0
+        )
+        for name in BASE_WEIGHTS
+    }
+
+    available_dimensions = [
+        name for name, is_available in available.items()
+        if is_available
+    ]
+
+    return {
+        "weights": normalized_weights,
+        "profile_completeness": round(
+            available_weight * 100, 2
+        ),
+        "available_dimensions": available_dimensions,
+    }
 
 
 # --------------------------------------------------
 # TEXT PREPARATION
 # --------------------------------------------------
 
-def prepare_interest_text(
-    interests: list[str]
-) -> str:
-    """
-    Convert student interests into text for
-    TF-IDF similarity calculations.
-    """
+def prepare_interest_text(interests: list[str]) -> str:
+    """Convert student interests into normalized text."""
 
     return " ".join(
         normalize_text(item)
@@ -48,12 +102,8 @@ def prepare_interest_text(
     )
 
 
-def prepare_career_text(
-    career: pd.Series
-) -> str:
-    """
-    Prepare a career description for matching.
-    """
+def prepare_career_text(career: pd.Series) -> str:
+    """Prepare a career description for text matching."""
 
     return " ".join([
         str(career.get("career_title", "")),
@@ -71,10 +121,10 @@ def calculate_interest_scores(
     careers: pd.DataFrame,
 ) -> list[float]:
     """
-    Calculate cosine similarity between
-    student interests and career descriptions.
+    Calculate TF-IDF cosine similarity between student
+    interests and career descriptions.
 
-    Returns scores between 0 and 1.
+    Returns values between 0 and 1.
     """
 
     if not interests:
@@ -112,13 +162,7 @@ def calculate_preference_score(
     career_title: str,
     career_goal: str | None,
 ) -> float:
-    """
-    Award a preference score only for an
-    exact normalized career-title match.
-
-    We avoid substring matching because it can
-    produce accidental preference matches.
-    """
+    """Return 1 for an exact normalized career-title match."""
 
     if not career_goal:
         return 0.0
@@ -138,9 +182,7 @@ def generate_explanation(
     skill_result: dict,
     preference_score: float,
 ) -> list[str]:
-    """
-    Generate transparent, rule-based explanations.
-    """
+    """Generate transparent, rule-based explanations."""
 
     reasons = []
 
@@ -171,7 +213,6 @@ def generate_explanation(
             item["skill"]
             for item in skill_result["proficiency_gaps"]
         ]
-
         reasons.append(
             "You may want to strengthen your proficiency in: "
             + ", ".join(names)
@@ -206,28 +247,13 @@ def recommend_careers(
     """
     Generate ranked career recommendations.
 
-    Input:
-        student_profile:
-            Structured student profile.
+    Dynamic scoring excludes missing profile dimensions
+    and redistributes their weights across available ones.
 
-        careers:
-            Validated career dataset.
-
-        skill_lookup:
-            Canonical skill and alias lookup.
-
-        top_n:
-            Number of recommendations.
-
-        proficiency_levels:
-            Optional mapping of skill to student proficiency.
-
-        required_proficiency:
-            Minimum proficiency used for skill coverage.
-
-    Output:
-        Ranked list of career recommendation dictionaries.
+    Profile completeness remains based on the original
+    40/40/20 weights.
     """
+
     validate_recommendation_inputs(
         student_profile=student_profile,
         careers=careers,
@@ -239,20 +265,20 @@ def recommend_careers(
     if careers.empty:
         return []
 
-    if top_n < 1:
-        raise ValueError("top_n must be at least 1.")
-
     interests = student_profile.get("interests", [])
-
-    student_skills = student_profile.get(
-        "current_skills", []
-    )
-
+    student_skills = student_profile.get("current_skills", [])
     career_goal = student_profile.get("career_goal")
 
     proficiency_levels = proficiency_levels or {}
 
-    # Calculate interest similarity for all careers.
+    scoring_info = calculate_profile_scoring(
+        interests=interests,
+        current_skills=student_skills,
+        career_goal=career_goal,
+    )
+
+    weights = scoring_info["weights"]
+
     interest_scores = calculate_interest_scores(
         interests,
         careers,
@@ -270,7 +296,6 @@ def recommend_careers(
         if not isinstance(required_skills, list):
             required_skills = []
 
-        # Compare student skills against career requirements.
         skill_result = compare_skills(
             student_skills=student_skills,
             required_skills=required_skills,
@@ -290,11 +315,11 @@ def recommend_careers(
             career_goal,
         )
 
-        # Combine the three initial scoring dimensions.
+        # Only available dimensions contribute to the score.
         final_score = (
-            INTEREST_WEIGHT * interest_score
-            + SKILL_WEIGHT * skill_score
-            + PREFERENCE_WEIGHT * preference_score
+            weights["interest"] * interest_score
+            + weights["skill"] * skill_score
+            + weights["preference"] * preference_score
         )
 
         explanation = generate_explanation(
@@ -306,7 +331,9 @@ def recommend_careers(
         recommendations.append({
             "career_title": career["career_title"],
             "description": career["description"],
+
             "score": round(final_score * 100, 2),
+
             "interest_score": round(
                 interest_score * 100, 2
             ),
@@ -316,19 +343,24 @@ def recommend_careers(
             "preference_alignment": round(
                 preference_score * 100, 2
             ),
-            "matched_skills": skill_result[
-                "matched_skills"
-            ],
-            "missing_skills": skill_result[
-                "missing_skills"
-            ],
-            "proficiency_gaps": skill_result[
-                "proficiency_gaps"
-            ],
-            "unrecognized_skills": skill_result[
-                "unrecognized_student_skills"
-            ],
+
+            "profile_completeness": (
+                scoring_info["profile_completeness"]
+            ),
+            "available_dimensions": (
+                scoring_info["available_dimensions"]
+            ),
+            "scoring_weights": weights.copy(),
+
+            "matched_skills": skill_result["matched_skills"],
+            "missing_skills": skill_result["missing_skills"],
+            "proficiency_gaps": skill_result["proficiency_gaps"],
+            "unrecognized_skills": (
+                skill_result["unrecognized_student_skills"]
+            ),
+
             "explanation": explanation,
+
             "beginner_projects": career.get(
                 "beginner_projects_list", []
             ),
@@ -337,7 +369,6 @@ def recommend_careers(
             ),
         })
 
-    # Highest alignment scores appear first.
     recommendations.sort(
         key=lambda item: item["score"],
         reverse=True,
