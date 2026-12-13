@@ -99,6 +99,8 @@ class TestCareerRecommendations(unittest.TestCase):
             "preference_alignment",
             "matched_skills",
             "missing_skills",
+            "proficiency_gaps",
+            "unrecognized_skills",
             "explanation",
             "beginner_projects",
             "learning_resources",
@@ -141,6 +143,108 @@ class TestCareerRecommendations(unittest.TestCase):
         self.assertIn("Python", data_analyst["matched_skills"])
         self.assertIn("SQL", data_analyst["missing_skills"])
         self.assertEqual(data_analyst["skill_coverage"], 50.0)
+
+    def test_student_without_career_goal(self):
+        profile = self.student_profile.copy()
+        profile["career_goal"] = None
+
+        results = recommend_careers(
+            student_profile=profile,
+            careers=self.careers,
+            skill_lookup=self.skill_lookup,
+        )
+
+        self.assertGreater(len(results), 0)
+
+        for recommendation in results:
+            self.assertEqual(
+                recommendation["preference_alignment"],
+                0.0,
+            )
+
+    def test_student_without_current_skills(self):
+        profile = self.student_profile.copy()
+        profile["current_skills"] = []
+
+        results = recommend_careers(
+            student_profile=profile,
+            careers=self.careers,
+            skill_lookup=self.skill_lookup,
+        )
+
+        self.assertGreater(len(results), 0)
+
+        for recommendation in results:
+            self.assertEqual(
+                recommendation["skill_coverage"],
+                0.0,
+            )
+
+    def test_student_without_interests(self):
+        profile = self.student_profile.copy()
+        profile["interests"] = []
+
+        results = recommend_careers(
+            student_profile=profile,
+            careers=self.careers,
+            skill_lookup=self.skill_lookup,
+        )
+
+        self.assertGreater(len(results), 0)
+
+        for recommendation in results:
+            self.assertEqual(
+                recommendation["interest_score"],
+                0.0,
+            )
+
+    def test_reports_unrecognized_student_skills(self):
+        profile = self.student_profile.copy()
+        profile["current_skills"] = [
+            "Python",
+            "Quantum Gardening",
+        ]
+
+        results = recommend_careers(
+            student_profile=profile,
+            careers=self.careers,
+            skill_lookup=self.skill_lookup,
+        )
+
+        data_analyst = next(
+            item for item in results
+            if item["career_title"] == "Data Analyst"
+        )
+
+        self.assertIn(
+            "Quantum Gardening",
+            data_analyst["unrecognized_skills"],
+        )
+
+    def test_recommendation_scores_are_within_valid_range(self):
+        results = recommend_careers(
+            student_profile=self.student_profile,
+            careers=self.careers,
+            skill_lookup=self.skill_lookup,
+        )
+
+        for recommendation in results:
+            self.assertGreaterEqual(recommendation["score"], 0)
+            self.assertLessEqual(recommendation["score"], 100)
+
+    def test_recommendations_are_sorted_by_score(self):
+        results = recommend_careers(
+            student_profile=self.student_profile,
+            careers=self.careers,
+            skill_lookup=self.skill_lookup,
+        )
+
+        scores = [
+            item["score"]
+            for item in results
+        ]
+
+        self.assertEqual(scores, sorted(scores, reverse=True))
 
 
 if __name__ == "__main__":
