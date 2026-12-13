@@ -1,0 +1,49 @@
+skill_id,skill_name,category,description
+SK001,Python,Programming,Writing programs and scripts using Python
+SK002,Python Basics,Programming,Understanding variables loops functions and basic Python syntax
+SK003,JavaScript,Programming,Programming interactive web applications
+SK004,HTML,Web Development,Structuring content for web pages
+SK005,CSS,Web Development,Styling and designing web page layouts
+SK006,SQL,Data,Querying and managing relational databases
+SK007,Excel,Data,Organizing data and performing spreadsheet analysis
+SK008,Pandas,Data,Manipulating and analyzing structured data in Python
+SK009,Data Cleaning,Data,Identifying and correcting incomplete or inconsistent data
+SK010,Data Analysis,Data,Examining data to identify patterns and insights
+SK011,Data Visualization,Data,Communicating information through charts and visual representations
+SK012,Statistics,Mathematics,Using statistical concepts to interpret data
+SK013,Machine Learning,AI and ML,Building models that learn patterns from data
+SK014,AI Fundamentals,AI and ML,Understanding basic artificial intelligence concepts
+SK015,Scikit-learn,AI and ML,Using Python tools for traditional machine learning
+SK016,Model Evaluation,AI and ML,Measuring the performance and limitations of models
+SK017,Data Evaluation,AI and ML,Assessing the quality and usefulness of data
+SK018,Prompt Design,Generative AI,Designing instructions for generative AI systems
+SK019,APIs,Software Engineering,Connecting applications through programming interfaces
+SK020,Software Development,Software Engineering,Designing and building software applications
+SK021,Git,Software Engineering,Tracking and managing changes in source code
+SK022,Debugging,Software Engineering,Finding and fixing software errors
+SK023,Software Testing,Software Engineering,Checking software behavior and reliability
+SK024,Automation,Software Engineering,Automating repetitive technical tasks
+SK025,Databases,Data Engineering,Organizing and storing structured information
+SK026,Data Pipelines,Data Engineering,Moving and transforming data between systems
+SK027,Networking,Cybersecurity and IT,Understanding computer networks and communication
+SK028,Linux,Cybersecurity and IT,Working with Linux operating systems
+SK029,Security Fundamentals,Cybersecurity and IT,Understanding basic information security principles
+SK030,Cloud Fundamentals,Cloud and Infrastructure,Understanding cloud computing concepts
+SK031,Scripting,Programming,Writing scripts to automate technical operations
+SK032,Image Processing,AI and ML,Transforming and analyzing digital images
+SK033,Text Processing,AI and ML,Preparing and analyzing text data
+SK034,Research Skills,Research,Finding evaluating and synthesizing research information
+SK035,Scientific Writing,Research,Writing structured academic and scientific documents
+SK036,Critical Thinking,Professional,Evaluating arguments evidence and assumptions
+SK037,Analytical Thinking,Professional,Breaking complex problems into logical components
+SK038,Communication,Professional,Explaining ideas clearly to different audiences
+SK039,Documentation,Professional,Creating clear technical and project documentation
+SK040,Writing,Professional,Communicating information through written content
+SK041,Technical Literacy,Professional,Understanding technical concepts and terminology
+SK042,Product Thinking,Product and Design,Connecting user needs with product goals
+SK043,User Research,Product and Design,Understanding users through structured research
+SK044,Wireframing,Product and Design,Creating basic layouts for digital products
+SK045,Prototyping,Product and Design,Creating early versions of a product to explore ideas
+SK046,Visual Design,Product and Design,Designing the visual appearance of digital experiences
+SK047,Responsive Design,Web Development,Designing interfaces that adapt to different screen sizes
+SK048,AI Output Evaluation,AI,Evaluating generative AI responses for accuracy relevance usefulness safety and consistency

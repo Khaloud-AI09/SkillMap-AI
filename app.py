@@ -1,11 +1,12 @@
-
-from pathlib import Path
-import re
-
-import pandas as pd
 import streamlit as st
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+
+from src.data_loader import load_all_data
+from src.profile_processor import (
+    EDUCATION_LEVELS,
+    process_student_profile,
+)
+from src.skill_matcher import build_skill_lookup
+from src.recommendation_engine import recommend_careers
 
 
 # ==================================================
@@ -13,24 +14,20 @@ from sklearn.metrics.pairwise import cosine_similarity
 # ==================================================
 
 st.set_page_config(
-    page_title="SkillMap AI",
-    page_icon="S",
+    page_title="SkillMap AI 2.0",
+    page_icon="🧭",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 
 # ==================================================
-# 2. DARK BLUE DESIGN SYSTEM
+# 2. DESIGN SYSTEM
 # ==================================================
 
 st.markdown(
     """
     <style>
-    :root {
-        color-scheme: dark;
-    }
-
     .stApp {
         background: #080F1F;
         color: #E2E8F0;
@@ -45,39 +42,30 @@ st.markdown(
         border-right: 1px solid #20304B;
     }
 
-    [data-testid="stSidebar"] * {
-        color: #D5E1F2;
-    }
-
     .block-container {
-        max-width: 1250px;
+        max-width: 1200px;
         padding-top: 2rem;
         padding-bottom: 3rem;
     }
 
     h1, h2, h3 {
         color: #F1F5F9 !important;
-        letter-spacing: -0.4px;
     }
 
     p, label, li {
         color: #C0CDDF;
     }
 
-    [data-testid="stCaptionContainer"] {
-        color: #91A4BF;
-    }
-
     .hero {
         background: linear-gradient(
             125deg,
-            #102344 0%,
+            #102344,
             #101C35 55%,
-            #102B4C 100%
+            #102B4C
         );
         border: 1px solid #24466F;
         border-radius: 20px;
-        padding: 32px;
+        padding: 30px;
         margin-bottom: 24px;
     }
 
@@ -87,60 +75,62 @@ st.markdown(
         font-weight: 700;
         letter-spacing: 2px;
         text-transform: uppercase;
-        margin-bottom: 12px;
     }
 
     .hero-title {
+        color: #F8FAFC;
         font-size: clamp(30px, 4vw, 44px);
         font-weight: 750;
         line-height: 1.15;
-        color: #F8FAFC;
-        margin-bottom: 12px;
+        margin: 12px 0;
     }
 
     .hero-description {
+        color: #B5C6DD;
         font-size: 16px;
         line-height: 1.7;
-        color: #B5C6DD;
-        max-width: 700px;
+        max-width: 760px;
     }
 
-    .section-label {
-        color: #60A5FA;
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 1.5px;
-        text-transform: uppercase;
-        margin-bottom: 8px;
-    }
-
-    .panel {
+    [data-testid="stMetric"] {
         background: #0D1729;
         border: 1px solid #20304B;
-        border-radius: 16px;
-        padding: 22px;
-        margin-bottom: 16px;
+        border-radius: 14px;
+        padding: 16px;
     }
 
-    .career-card {
-        background: #0D1729;
-        border: 1px solid #253854;
-        border-radius: 16px;
-        padding: 24px;
-        margin-top: 14px;
-        margin-bottom: 20px;
+    [data-testid="stMetricValue"] {
+        color: #60A5FA !important;
     }
 
-    .score-label {
-        color: #60A5FA;
-        font-size: 13px;
+    .stButton > button,
+    .stFormSubmitButton > button {
+        background: #2563EB;
+        color: white;
+        border: 1px solid #3B82F6;
+        border-radius: 10px;
+        min-height: 44px;
         font-weight: 650;
     }
 
-    .muted {
-        color: #91A4BF;
-        font-size: 13px;
-        line-height: 1.6;
+    .stButton > button:hover,
+    .stFormSubmitButton > button:hover {
+        background: #1D4ED8;
+        color: white;
+    }
+
+    .stTextInput input,
+    .stTextArea textarea,
+    [data-baseweb="select"] > div {
+        background: #101C30 !important;
+        color: #E2E8F0 !important;
+        border-color: #2B3E5C !important;
+    }
+
+    [data-testid="stExpander"] {
+        background: #0D1729;
+        border: 1px solid #20304B;
+        border-radius: 12px;
     }
 
     .tag {
@@ -154,87 +144,14 @@ st.markdown(
         font-size: 12px;
     }
 
-    [data-testid="stMetric"] {
-        background: #0D1729;
-        border: 1px solid #20304B;
-        border-radius: 14px;
-        padding: 18px;
-    }
-
-    [data-testid="stMetricLabel"] {
-        color: #91A4BF !important;
-    }
-
-    [data-testid="stMetricValue"] {
-        color: #60A5FA !important;
-    }
-
-    [data-testid="stProgressBar"] > div {
-        background: #20304B;
-        border-radius: 20px;
-    }
-
-    [data-testid="stProgressBar"] > div > div {
-        background: #3B82F6;
-        border-radius: 20px;
-    }
-
-    .stButton > button,
-    .stFormSubmitButton > button {
-        background: #2563EB;
-        color: #FFFFFF;
-        border: 1px solid #3B82F6;
-        border-radius: 10px;
-        min-height: 44px;
-        font-weight: 650;
-        transition: 0.2s ease;
-    }
-
-    .stButton > button:hover,
-    .stFormSubmitButton > button:hover {
-        background: #1D4ED8;
-        border-color: #60A5FA;
-        color: #FFFFFF;
-    }
-
-    .stTextInput input,
-    .stTextArea textarea,
-    [data-baseweb="select"] > div {
-        background: #101C30 !important;
-        color: #E2E8F0 !important;
-        border-color: #2B3E5C !important;
-        border-radius: 9px !important;
-    }
-
-    div[data-baseweb="select"] * {
-        color: #E2E8F0 !important;
-    }
-
-    [data-testid="stExpander"] {
-        background: #0D1729;
-        border: 1px solid #20304B;
-        border-radius: 12px;
+    .muted {
+        color: #91A4BF;
+        font-size: 13px;
+        line-height: 1.6;
     }
 
     hr {
         border-color: #20304B;
-    }
-
-    a {
-        color: #60A5FA !important;
-    }
-
-    [data-testid="stAlert"] {
-        border-radius: 10px;
-    }
-
-    .footer {
-        border-top: 1px solid #20304B;
-        margin-top: 40px;
-        padding-top: 20px;
-        color: #7185A2;
-        font-size: 12px;
-        line-height: 1.8;
     }
     </style>
     """,
@@ -243,281 +160,83 @@ st.markdown(
 
 
 # ==================================================
-# 3. LOAD CAREER DATA
+# 3. LOAD PROJECT DATA
 # ==================================================
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_PATH = BASE_DIR / "data" / "careers.csv"
-
-REQUIRED_COLUMNS = [
-    "career_title",
-    "description",
-    "required_skills",
-    "beginner_projects",
-    "learning_resources",
-]
-
-
 @st.cache_data
-def load_careers():
-    if not DATA_PATH.exists():
-        raise FileNotFoundError(
-            "Cannot find data/careers.csv. "
-            "Keep the data folder beside app.py."
-        )
-
-    data = pd.read_csv(DATA_PATH)
-
-    missing = [
-        col for col in REQUIRED_COLUMNS
-        if col not in data.columns
-    ]
-
-    if missing:
-        raise ValueError(
-            "Missing CSV columns: " + ", ".join(missing)
-        )
-
-    data = data.dropna(subset=["career_title"]).copy()
-
-    for col in REQUIRED_COLUMNS:
-        data[col] = data[col].fillna("").astype(str)
-
-    data = data.drop_duplicates(
-        subset=["career_title"]
-    )
-
-    if data.empty:
-        raise ValueError("No career profiles found in the CSV.")
-
-    return data.reset_index(drop=True)
+def get_project_data():
+    return load_all_data()
 
 
 try:
-    careers = load_careers()
+    project_data = get_project_data()
+
+    careers = project_data["careers"]
+    skills = project_data["skills"]
+    aliases = project_data["aliases"]
+
+    skill_lookup = build_skill_lookup(
+        skills,
+        aliases,
+    )
+
 except Exception as error:
-    st.error(f"Unable to load the dataset: {error}")
+    st.error(
+        "SkillMap could not load its datasets. "
+        "Please check the data files in the repository."
+    )
+    st.exception(error)
     st.stop()
 
 
 # ==================================================
-# 4. SKILL PROCESSING
-# ==================================================
-
-def split_items(value):
-    if not value:
-        return []
-
-    return [
-        item.strip()
-        for item in re.split(r"[;,]", str(value))
-        if item.strip()
-    ]
-
-
-def normalize(text):
-    text = str(text).lower().strip()
-    text = re.sub(r"[^a-z0-9+#. ]", " ", text)
-    text = re.sub(r"\s+", " ", text)
-
-    aliases = {
-        "python basics": "python",
-        "basic python": "python",
-        "ai basics": "artificial intelligence",
-        "ai fundamentals": "artificial intelligence",
-        "ml basics": "machine learning",
-        "ml fundamentals": "machine learning",
-        "ui ux": "user experience design",
-        "ui/ux": "user experience design",
-    }
-
-    return aliases.get(text, text)
-
-
-def compare_skills(user_skills, required_skills):
-    matched = []
-    missing = []
-
-    normalized_user = [
-        normalize(skill) for skill in user_skills
-    ]
-
-    for skill in required_skills:
-        target = normalize(skill)
-
-        found = any(
-            user_skill == target
-            or (
-                len(target) >= 4
-                and target in user_skill
-            )
-            or (
-                len(user_skill) >= 4
-                and user_skill in target
-            )
-            for user_skill in normalized_user
-        )
-
-        if found:
-            matched.append(skill)
-        else:
-            missing.append(skill)
-
-    return matched, missing
-
-
-# ==================================================
-# 5. LEARNING RESOURCES
-# ==================================================
-
-RESOURCE_LINKS = {
-    "Google Machine Learning Crash Course":
-        "https://developers.google.com/machine-learning/crash-course",
-    "Google ML Crash Course":
-        "https://developers.google.com/machine-learning/crash-course",
-    "Kaggle Learn Python":
-        "https://www.kaggle.com/learn/python",
-    "Kaggle Learn Pandas":
-        "https://www.kaggle.com/learn/pandas",
-    "scikit-learn documentation":
-        "https://scikit-learn.org/stable/user_guide.html",
-    "Python official tutorial":
-        "https://docs.python.org/3/tutorial/",
-    "MDN Web Docs":
-        "https://developer.mozilla.org/",
-    "Microsoft Learn":
-        "https://learn.microsoft.com/training/",
-    "Google UX Design resources":
-        "https://grow.google/certificates/ux-design/",
-    "Figma learning resources":
-        "https://help.figma.com/hc/en-us/categories/360002051613",
-    "Cisco Networking Academy":
-        "https://www.netacad.com/",
-    "Kaggle":
-        "https://www.kaggle.com/learn",
-    "GitHub":
-        "https://github.com/",
-}
-
-
-def show_resources(resource_text):
-    resources = split_items(resource_text)
-
-    if not resources:
-        st.write("No learning resources listed yet.")
-        return
-
-    for resource in resources:
-        url = RESOURCE_LINKS.get(resource)
-
-        if url:
-            st.markdown(f"- [{resource}]({url})")
-        else:
-            st.markdown(f"- {resource}")
-
-
-# ==================================================
-# 6. TF-IDF + COSINE SIMILARITY ENGINE
-# ==================================================
-
-def recommend_careers(profile_text, career_data, top_n=3):
-    career_texts = []
-
-    for _, career in career_data.iterrows():
-        text = " ".join([
-            career["career_title"],
-            career["description"],
-            career["required_skills"],
-        ])
-        career_texts.append(text)
-
-    documents = [profile_text] + career_texts
-
-    vectorizer = TfidfVectorizer(
-        stop_words="english",
-        ngram_range=(1, 2),
-    )
-
-    try:
-        matrix = vectorizer.fit_transform(documents)
-    except ValueError:
-        return career_data.head(0).copy(), 0
-
-    profile_vector = matrix[0:1]
-    career_vectors = matrix[1:]
-
-    scores = cosine_similarity(
-        profile_vector,
-        career_vectors,
-    ).flatten()
-
-    results = career_data.copy()
-    results["similarity_score"] = scores
-
-    results = results.sort_values(
-        "similarity_score",
-        ascending=False,
-    )
-
-    feature_count = len(vectorizer.get_feature_names_out())
-
-    return results.head(top_n), feature_count
-
-
-# ==================================================
-# 7. SIDEBAR
+# 4. SIDEBAR
 # ==================================================
 
 with st.sidebar:
-    st.markdown("## SkillMap AI")
-    st.caption("Career exploration workspace")
+    st.markdown("## 🧭 SkillMap AI")
+    st.caption("Version 2.0 | Career Intelligence")
 
     st.divider()
 
-    st.markdown("### Workspace")
-    st.write("Career discovery")
-    st.write("Skill-gap analysis")
-    st.write("Learning roadmap")
+    st.markdown("### Your workspace")
+    st.write("01  Student profile")
+    st.write("02  Career recommendations")
+    st.write("03  Skill-gap analysis")
+    st.write("04  Learning resources")
 
     st.divider()
 
-    st.markdown("### About this project")
-    st.caption(
-        "A student-built career recommendation prototype "
-        "using Python, Streamlit and natural language processing."
-    )
+    st.metric("Career profiles", len(careers))
+    st.metric("Skills in taxonomy", len(skills))
 
     st.caption(
-        f"Dataset currently contains {len(careers)} career profiles."
+        "An exploratory career intelligence platform "
+        "for students."
     )
-
-    if st.button("Clear results", use_container_width=True):
-        for key in [
-            "recommendations",
-            "profile_text",
-            "current_skills",
-            "career_goal",
-            "education",
-            "feature_count",
-        ]:
-            st.session_state.pop(key, None)
-
-        st.rerun()
 
 
 # ==================================================
-# 8. HEADER
+# 5. HERO SECTION
 # ==================================================
 
 st.markdown(
     """
     <div class="hero">
-        <div class="eyebrow">CAREER INTELLIGENCE PLATFORM</div>
-        <div class="hero-title">Find your direction.<br>Build your next step.</div>
+        <div class="eyebrow">
+            STUDENT CAREER INTELLIGENCE
+        </div>
+
+        <div class="hero-title">
+            Your skills. Your interests.<br>
+            Your next direction.
+        </div>
+
         <div class="hero-description">
-            Explore career paths based on your interests and skills.
-            Discover skill gaps, practical projects and learning resources
-            to help plan your journey.
+            Explore career paths that connect with your
+            interests and current skills. Discover what
+            you already know, what you could learn next,
+            and where to begin.
         </div>
     </div>
     """,
@@ -526,343 +245,366 @@ st.markdown(
 
 
 # ==================================================
-# 9. AI EXPLANATION
+# 6. STUDENT PROFILE FORM
 # ==================================================
 
-with st.expander("How the recommendation engine works"):
-    st.markdown("#### Text processing with TF-IDF")
-
-    st.write(
-        "TF-IDF converts words in your profile and career descriptions "
-        "into weighted numerical features. This lets the application "
-        "compare text mathematically."
-    )
-
-    st.markdown("#### Ranking with cosine similarity")
-
-    st.write(
-        "Cosine similarity compares your profile vector with each "
-        "career vector. The application ranks career profiles by "
-        "their text similarity and displays the top matches."
-    )
-
-    st.markdown("#### Separate skill-gap analysis")
-
-    st.write(
-        "A separate rule-based comparison checks the skills you enter "
-        "against the required skills listed in each career profile."
-    )
-
-    st.info(
-        "This is a content-based recommendation prototype, not a "
-        "trained hiring classifier. Similarity scores are not hiring "
-        "probabilities, and the dataset is not an official qualification standard."
-    )
-
-
-# ==================================================
-# 10. PROFILE FORM
-# ==================================================
-
-st.markdown(
-    '<div class="section-label">01 / YOUR PROFILE</div>',
-    unsafe_allow_html=True,
-)
-
-st.header("Build your career profile")
+st.markdown("## Build your student profile")
 
 st.write(
-    "Share your interests and current skills to explore relevant career paths."
+    "Tell us a little about yourself. "
+    "You do not need to know your future career yet."
 )
 
-with st.form("profile_form"):
-    col1, col2 = st.columns(2)
+career_options = [
+    "Not sure yet"
+] + sorted(
+    careers["career_title"].unique().tolist()
+)
 
-    with col1:
+with st.form("student_profile_form"):
+
+    left, right = st.columns(2)
+
+    with left:
         education = st.selectbox(
             "Education level",
-            [
-                "High school student",
-                "Undergraduate student",
-                "Postgraduate student",
-                "Graduate",
-                "Working professional",
-            ],
-        )
-
-        career_options = ["Not sure yet"] + sorted(
-            careers["career_title"].unique().tolist()
+            EDUCATION_LEVELS,
         )
 
         career_goal = st.selectbox(
-            "Career of interest",
+            "Career goal (optional)",
             career_options,
         )
 
-    with col2:
+    with right:
         interests = st.text_area(
-            "Interests",
+            "Your interests",
             placeholder=(
-                "For example: AI, business, problem-solving, "
-                "building useful products"
+                "Example: artificial intelligence, "
+                "problem-solving, psychology, business"
             ),
-            height=100,
+            help="Separate multiple interests with commas.",
+            height=110,
         )
 
         current_skills = st.text_area(
-            "Current skills",
+            "Your current skills",
             placeholder=(
-                "For example: Python basics, communication, "
-                "AI fundamentals"
+                "Example: Python, communication, "
+                "data analysis, teamwork"
             ),
-            height=100,
-            help="Separate skills with commas.",
+            help="Separate multiple skills with commas.",
+            height=110,
         )
 
+    st.caption(
+        "You can leave your career goal blank by selecting "
+        "'Not sure yet'. Enter at least one interest or skill."
+    )
+
     submitted = st.form_submit_button(
-        "Generate career matches",
+        "Generate my career map",
         use_container_width=True,
     )
 
 
 # ==================================================
-# 11. PROCESS THE PROFILE
+# 7. PROCESS PROFILE AND GENERATE RESULTS
 # ==================================================
 
 if submitted:
-    if not interests.strip() and not current_skills.strip():
-        st.warning(
-            "Enter at least some interests or current skills "
-            "before generating recommendations."
-        )
-    else:
-        profile_parts = [
-            interests.strip(),
-            current_skills.strip(),
-            education,
-        ]
 
-        if career_goal != "Not sure yet":
-            profile_parts.append(career_goal)
-
-        profile_text = " ".join(profile_parts)
-
-        recommendations, feature_count = recommend_careers(
-            profile_text,
-            careers,
-            top_n=3,
+    try:
+        student_profile = process_student_profile(
+            education=education,
+            career_goal=career_goal,
+            interests=interests,
+            current_skills=current_skills,
         )
 
-        if recommendations.empty:
-            st.error(
-                "The profile could not be processed. "
-                "Try adding more information."
-            )
-        else:
-            st.session_state["recommendations"] = recommendations
-            st.session_state["profile_text"] = profile_text
-            st.session_state["current_skills"] = current_skills
-            st.session_state["career_goal"] = career_goal
-            st.session_state["education"] = education
-            st.session_state["feature_count"] = feature_count
+        recommendations = recommend_careers(
+            student_profile=student_profile,
+            careers=careers,
+            skill_lookup=skill_lookup,
+            top_n=5,
+        )
+
+        st.session_state["student_profile"] = student_profile
+        st.session_state["recommendations"] = recommendations
+
+        st.success(
+            "Your career map has been generated!"
+        )
+
+    except ValueError as error:
+        st.warning(str(error))
+
+    except Exception as error:
+        st.error(
+            "Something went wrong while generating "
+            "your career recommendations."
+        )
+        st.exception(error)
 
 
 # ==================================================
-# 12. RECOMMENDATION RESULTS
+# 8. DISPLAY RECOMMENDATIONS
 # ==================================================
 
 if "recommendations" in st.session_state:
+
     recommendations = st.session_state["recommendations"]
-    user_skills = split_items(
-        st.session_state["current_skills"]
-    )
+    student_profile = st.session_state["student_profile"]
 
     st.divider()
 
-    st.markdown(
-        '<div class="section-label">02 / YOUR RESULTS</div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown("## Your career intelligence report")
 
-    st.header("Your career matches")
+    if not recommendations:
+        st.warning(
+            "No recommendations were generated. "
+            "Try adding more profile information."
+        )
+    else:
+        first_result = recommendations[0]
 
-    metric1, metric2, metric3 = st.columns(3)
+        completeness = first_result["profile_completeness"]
 
-    with metric1:
-        st.metric("Profiles compared", len(careers))
+        metric1, metric2, metric3 = st.columns(3)
 
-    with metric2:
-        st.metric("Top matches", len(recommendations))
+        with metric1:
+            st.metric(
+                "Careers compared",
+                len(careers),
+            )
 
-    with metric3:
-        st.metric(
-            "Text features",
-            st.session_state.get("feature_count", 0),
+        with metric2:
+            st.metric(
+                "Recommendations",
+                len(recommendations),
+            )
+
+        with metric3:
+            st.metric(
+                "Profile completeness",
+                f"{completeness:.2f}%",
+            )
+
+        st.progress(
+            completeness / 100,
         )
 
-    st.caption(
-        "Text features are the distinct terms and term combinations "
-        "used by TF-IDF for this comparison."
-    )
-
-    st.markdown("### Recommended career paths")
-
-    for rank, (_, career) in enumerate(
-        recommendations.iterrows(),
-        start=1,
-    ):
-        title = career["career_title"]
-        score = float(career["similarity_score"])
-        required_skills = split_items(career["required_skills"])
-
-        matched, missing = compare_skills(
-            user_skills,
-            required_skills,
+        st.caption(
+            "Completeness measures how many of the three "
+            "profile dimensions you supplied: interests, "
+            "skills and career preference. It does not "
+            "measure the accuracy of your information."
         )
 
-        with st.container(border=True):
-            title_col, score_col = st.columns([3, 1])
+        st.markdown("### Your profile summary")
 
-            with title_col:
-                st.markdown(f"### {rank:02d}  {title}")
+        summary1, summary2 = st.columns(2)
 
-            with score_col:
-                st.markdown(
-                    f'<div class="score-label">'
-                    f'TEXT SIMILARITY<br>{score * 100:.1f}%'
-                    f'</div>',
-                    unsafe_allow_html=True,
+        with summary1:
+            st.write(
+                f"**Education:** {student_profile['education']}"
+            )
+
+            st.write(
+                "**Career goal:** "
+                + (
+                    student_profile["career_goal"]
+                    or "Not decided yet"
+                )
+            )
+
+        with summary2:
+            st.write(
+                "**Interests:** "
+                + (
+                    ", ".join(student_profile["interests"])
+                    or "Not supplied"
+                )
+            )
+
+            st.write(
+                "**Current skills:** "
+                + (
+                    ", ".join(student_profile["current_skills"])
+                    or "Not supplied"
+                )
+            )
+
+        st.divider()
+
+        st.markdown("### Recommended career paths")
+
+        for rank, result in enumerate(
+            recommendations,
+            start=1,
+        ):
+
+            with st.container(border=True):
+
+                title_col, score_col = st.columns([3, 1])
+
+                with title_col:
+                    st.markdown(
+                        f"### {rank:02d}. {result['career_title']}"
+                    )
+
+                with score_col:
+                    st.metric(
+                        "Alignment score",
+                        f"{result['score']:.1f}%",
+                    )
+
+                st.write(result["description"])
+
+                st.progress(
+                    max(
+                        0.0,
+                        min(1.0, result["score"] / 100),
+                    )
                 )
 
-            st.write(career["description"])
+                st.caption(
+                    "Profile-to-career alignment score. "
+                    "This is not a hiring probability, "
+                    "employment prediction or measure "
+                    "of guaranteed career suitability."
+                )
 
-            st.progress(
-                max(0.0, min(1.0, score))
-            )
+                with st.expander(
+                    "Explore this career recommendation"
+                ):
 
-            st.caption(
-                "Relative text similarity only. This percentage "
-                "does not represent hiring probability, skill mastery "
-                "or job eligibility."
-            )
+                    st.markdown("#### Why this career appeared")
 
-            with st.expander("Explore skills, projects and resources"):
-                left, right = st.columns(2)
+                    for reason in result["explanation"]:
+                        st.write(f"- {reason}")
 
-                with left:
-                    st.markdown("#### Skills already listed")
+                    st.markdown("#### Score breakdown")
+
+                    score_data = {
+                        "Interests": result["interest_score"],
+                        "Skill coverage": result["skill_coverage"],
+                        "Career preference": result["preference_alignment"],
+                    }
+
+                    for label, value in score_data.items():
+                        st.write(f"**{label}:** {value:.1f}%")
+
+                    st.markdown("#### Applied scoring weights")
+
+                    weights = result["applied_weights"]
+
+                    weight_labels = {
+                        "interest": "Interests",
+                        "skills": "Skills",
+                        "preference": "Career preference",
+                    }
+
+                    for key, label in weight_labels.items():
+                        st.write(
+                            f"{label}: {weights[key]:.2f}%"
+                        )
+
+                    st.caption(
+                        "Weights are redistributed when a profile "
+                        "dimension is not supplied."
+                    )
+
+                    st.markdown("#### Skills you already have")
+
+                    matched = result["matched_skills"]
 
                     if matched:
-                        for skill in matched:
-                            st.markdown(
-                                f'<span class="tag">{skill}</span>',
-                                unsafe_allow_html=True,
-                            )
+                        st.write(", ".join(matched))
                     else:
-                        st.write(
+                        st.info(
                             "No direct skill matches were detected. "
-                            "This does not mean you have no relevant skills."
+                            "This does not mean you lack potential."
                         )
 
-                with right:
-                    st.markdown("#### Skills to explore")
+                    st.markdown("#### Skills to develop")
+
+                    missing = result["missing_skills"]
 
                     if missing:
-                        for skill in missing:
-                            st.markdown(
-                                f'<span class="tag">{skill}</span>',
-                                unsafe_allow_html=True,
-                            )
+                        st.write(", ".join(missing))
                     else:
-                        st.write(
-                            "All listed skills matched the skills "
-                            "in this career profile."
+                        st.success(
+                            "All listed required skills matched "
+                            "your current profile."
                         )
 
-                st.divider()
+                    if result["proficiency_gaps"]:
+                        st.markdown(
+                            "#### Proficiency areas to strengthen"
+                        )
 
-                st.markdown("#### Beginner project ideas")
-                projects = split_items(career["beginner_projects"])
+                        for gap in result["proficiency_gaps"]:
+                            st.write(
+                                f"- {gap['skill']}"
+                            )
 
-                if projects:
-                    for project in projects:
-                        st.write(f"- {project}")
-                else:
-                    st.write("No project ideas listed yet.")
+                    if result["unrecognized_skills"]:
+                        st.markdown(
+                            "#### Skills we could not identify"
+                        )
 
-                st.markdown("#### Learning resources")
-                show_resources(career["learning_resources"])
+                        st.warning(
+                            ", ".join(
+                                result["unrecognized_skills"]
+                            )
+                        )
 
+                    st.divider()
 
-    # ==================================================
-    # 13. LEARNING ROADMAP
-    # ==================================================
+                    st.markdown("#### Beginner project ideas")
 
-    st.divider()
+                    projects = result["beginner_projects"]
 
-    st.markdown(
-        '<div class="section-label">03 / YOUR ACTION PLAN</div>',
-        unsafe_allow_html=True,
-    )
+                    if projects:
+                        for project in projects:
+                            st.write(f"- {project}")
+                    else:
+                        st.write(
+                            "No beginner projects listed yet."
+                        )
 
-    st.header("Your learning roadmap")
+                    st.markdown("#### Learning resources")
 
-    selected_goal = st.session_state.get(
-        "career_goal",
-        "Not sure yet",
-    )
+                    resources = result["learning_resources"]
 
-    roadmap_career = None
-
-    if selected_goal != "Not sure yet":
-        selected_rows = careers[
-            careers["career_title"] == selected_goal
-        ]
-
-        if not selected_rows.empty:
-            roadmap_career = selected_rows.iloc[0]
-
-    if roadmap_career is None:
-        roadmap_career = recommendations.iloc[0]
-
-    st.write(
-        f"Suggested starting point: **{roadmap_career['career_title']}**"
-    )
-
-    roadmap_skills = split_items(
-        roadmap_career["required_skills"]
-    )
-
-    st.write(
-        "Use this checklist to organise your next learning steps."
-    )
-
-    if roadmap_skills:
-        for index, skill in enumerate(roadmap_skills, start=1):
-            st.checkbox(
-                f"{index:02d}  Learn or practise {skill}",
-                key=f"roadmap_{roadmap_career['career_title']}_{index}",
-            )
-    else:
-        st.write("No roadmap skills are listed for this career yet.")
-
-    st.caption(
-        "Checklist selections are temporary and are not saved "
-        "between app sessions. This roadmap is a guide, not a guarantee "
-        "of employment."
-    )
+                    if resources:
+                        for resource in resources:
+                            st.write(f"- {resource}")
+                    else:
+                        st.write(
+                            "No learning resources listed yet."
+                        )
 
 
 # ==================================================
-# 14. FOOTER
+# 9. FOOTER
 # ==================================================
+
+st.divider()
 
 st.markdown(
     """
-    <div class="footer">
-        <strong>SkillMap AI</strong><br>
-        AI/ML career exploration prototype<br>
-        Built with Python, Streamlit, Pandas and scikit-learn.
+    <div style="text-align:center; padding:20px;">
+        <strong>SkillMap AI 2.0</strong>
+        <p class="muted">
+            Career exploration through interests,
+            skills and explainable recommendations.
+        </p>
+        <p class="muted">
+            Built with Python, Streamlit, Pandas
+            and scikit-learn.
+        </p>
     </div>
     """,
     unsafe_allow_html=True,
